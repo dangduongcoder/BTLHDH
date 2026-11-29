@@ -1,0 +1,27 @@
+# Build products
+/DatasetCreator
+/DigitRecognizer
+/DatasetCoreTest
+/HaikuTest
+*.o
+*.d
+*.dSYM/
+
+# Datasets created locally and temporary files from Save Dataset
+*.csv
+.digitknn-*
+
+# MNIST downloads and Python caches
+/mnist_demo/raw/
+/mnist_demo/*-idx*-ubyte
+/mnist_demo/*-idx*-ubyte.gz
+__pycache__/
+*.py[cod]
+.venv/
+
+# OS and editor metadata
+.DS_Store
+._*
+.vscode/
+.idea/
+*.swp
