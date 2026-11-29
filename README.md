@@ -33,51 +33,53 @@ Cả hai app mặc định dùng `digits.csv` trong thư mục làm việc hiệ
 
 Nếu dùng UTM với thư mục chia sẻ, có thể để mã nguồn trên Mac và build trong Haiku. Khi thư mục chia sẻ thiếu quyền ghi hoặc thực thi, sao chép thư mục dự án vào ổ Haiku trước khi chạy. Nếu dùng cùng thư mục build giữa macOS và Haiku, chạy `make clean` khi đổi hệ điều hành để tránh dùng nhầm tệp đối tượng.
 
-### Chuyển tệp từ Mac sang Haiku qua HTTP
+### Chuyển tệp từ Windows hoặc macOS sang Haiku qua HTTP
 
-Khi không dùng được thư mục chia sẻ, mở một HTTP server tạm trên Mac và tải tệp từ Terminal Haiku. Mac và máy ảo cần truy cập được nhau qua mạng nội bộ.
+Khi không dùng được thư mục chia sẻ, chạy HTTP server tạm trên máy chủ và tải một gói ZIP từ Terminal Haiku. Máy chủ và máy ảo cần truy cập được nhau qua mạng nội bộ.
 
-**Trên Mac**, mở Terminal tại thư mục gốc của repo. Tạo một thư mục chuyển riêng, đóng gói mã nguồn và chép thêm CSV demo nếu có:
+**Trên máy chủ**, mở PowerShell (Windows) hoặc Terminal (macOS) tại thư mục gốc của repo. Nếu chưa có thư mục `haiku-transfer` bên cạnh repo, tạo nó bằng lệnh đầu tiên:
 
 ```sh
-transfer_dir=$(mktemp -d /tmp/digitknn-transfer.XXXXXX)
-git ls-files --cached --others --exclude-standard -z |
-  tar -czf "$transfer_dir/digitknn-source.tar.gz" --null -T -
-if [ -f mnist_demo/mnist_demo.csv ]; then
-  cp mnist_demo/mnist_demo.csv "$transfer_dir/"
-fi
+mkdir ../haiku-transfer
+git archive --format=zip --output=../haiku-transfer/digitknn-source.zip HEAD
 ```
 
-Lấy IP nội bộ của Mac. Ví dụ dưới đây dùng `en0`. Nếu kết quả trống, dùng `networksetup -listallhardwareports` để tìm thiết bị tương ứng với Wi-Fi hoặc Ethernet đang kết nối rồi thay `en0`.
+Gói ZIP chứa toàn bộ mã nguồn của commit hiện tại. Để chuyển cả thay đổi chưa commit, có thể chọn các tệp cần chuyển trong Explorer hoặc Finder, nén chúng thành `digitknn-source.zip` rồi đặt gói ZIP vào `haiku-transfer`. Đặt `Makefile` ở cấp gốc trong ZIP. Nếu cần chuyển CSV demo, chép riêng `mnist_demo.csv` vào cùng thư mục. [Tài liệu `git archive`](https://git-scm.com/docs/git-archive)
 
-```sh
-ipconfig getifaddr en0
+Lấy IPv4 nội bộ của máy chủ. Trên Windows, chạy `ipconfig` và tìm địa chỉ IPv4 của kết nối đang dùng. Trên macOS, xem trong **System Settings → Network** hoặc chạy `ipconfig getifaddr en0` nếu `en0` là thiết bị mạng đang kết nối.
+
+Thay `192.168.1.20` bằng IPv4 vừa lấy, rồi chạy lệnh tương ứng **từ thư mục gốc repo** và giữ cửa sổ mở trong lúc tải.
+
+Windows (PowerShell):
+
+```powershell
+py -3 -m http.server 8008 --bind 192.168.1.20 --directory ../haiku-transfer
 ```
 
-Thay `192.168.1.20` bằng IP vừa lấy rồi chạy lệnh sau **trong cùng cửa sổ Terminal**. Giữ cửa sổ này mở trong lúc tải:
+macOS (Terminal):
 
 ```sh
-python3 -m http.server 8008 --bind 192.168.1.20 --directory "$transfer_dir"
+python3 -m http.server 8008 --bind 192.168.1.20 --directory ../haiku-transfer
 ```
 
-**Trên Haiku**, dùng cùng IP để tải gói mã nguồn vào một thư mục mới trên Desktop và build:
+**Trên Haiku**, dùng cùng IP. Lệnh `curl` tải ZIP trong một lần, sau đó `unzip` khôi phục toàn bộ cây thư mục dự án vào một thư mục mới trên Desktop:
 
 ```sh
-mac_server=http://192.168.1.20:8008
+file_server=http://192.168.1.20:8008
 haiku_project=$(mktemp -d "$HOME/Desktop/DigitKNN.XXXXXX")
 cd "$haiku_project" &&
-  curl -fL "$mac_server/digitknn-source.tar.gz" -o digitknn-source.tar.gz &&
-  tar -xzf digitknn-source.tar.gz &&
+  curl -fL "$file_server/digitknn-source.zip" -o digitknn-source.zip &&
+  unzip digitknn-source.zip &&
   make
 ```
 
-Nếu chỉ cần chuyển CSV demo, chạy lệnh tải dưới đây trong thư mục đích trên Haiku. Dùng **Open dataset…** trong DigitRecognizer để mở file đã tải.
+Nếu Terminal thiếu `unzip`, mở file ZIP bằng [Expander của Haiku](https://i18n.haiku-os.org/userguide/data/export/docs/userguide/en/applications/expander.html), rồi chạy `make` trong thư mục đã giải nén. Nếu chỉ cần chuyển CSV demo, chạy lệnh dưới đây trong thư mục đích trên Haiku rồi mở file bằng **Open dataset…** trong DigitRecognizer.
 
 ```sh
 curl -fL http://192.168.1.20:8008/mnist_demo.csv -o mnist_demo.csv
 ```
 
-Có thể mở `http://192.168.1.20:8008/` trong WebPositive để xem danh sách tệp. Nếu không kết nối được, kiểm tra lại IP, cổng, kết nối mạng của VM và việc server còn chạy trên Mac. Nếu cổng `8008` đã được dùng, chọn cổng khác và đổi ở cả hai phía. Server HTTP tạm không có đăng nhập. Chỉ chạy trên mạng tin cậy và dừng bằng `Ctrl+C` trên Mac sau khi chuyển xong. [Tài liệu `http.server` của Python](https://docs.python.org/3/library/http.server.html#command-line-interface)
+Có thể mở `http://192.168.1.20:8008/` trong WebPositive để xem danh sách tệp. Nếu không kết nối được, kiểm tra lại IP, cổng, kết nối mạng của VM và việc server còn chạy trên máy chủ. Nếu cổng `8008` đã được dùng, chọn cổng khác và đổi ở cả hai phía. Server HTTP tạm không có đăng nhập. Chỉ chạy trên mạng tin cậy và dừng bằng `Ctrl+C` trên máy chủ sau khi chuyển xong. [Tài liệu `http.server` của Python](https://docs.python.org/3/library/http.server.html#command-line-interface)
 
 ### Tạo hoặc sửa dataset
 
